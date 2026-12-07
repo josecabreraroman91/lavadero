@@ -474,7 +474,20 @@ begin
 end $$;
 
 -- ---------- permisos (mismo cierre que 011, más los ayudantes nuevos) ----------
-revoke execute on all functions in schema public from anon, public;
+-- Cerrar SOLO las funciones de esta app para anon y PUBLIC (no tocar las de Orbe Tiendas tn_* ni las tp_*).
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as f
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname not like 'tn\_%' and p.proname not like 'tp\_%'
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('revoke execute on function %s from anon, public', r.f);
+  end loop;
+end $$;
 -- Abrir SOLO las funciones de esta app. El proyecto orbe-clientes es compartido con Orbe Tiendas (tn_*)
 -- y tiene funciones viejas de TechPoint (tp_*): NUNCA usar "grant execute on all functions in schema public".
 do $$

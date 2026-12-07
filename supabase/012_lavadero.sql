@@ -475,7 +475,21 @@ end $$;
 
 -- ---------- permisos (mismo cierre que 011, más los ayudantes nuevos) ----------
 revoke execute on all functions in schema public from anon, public;
-grant execute on all functions in schema public to authenticated;
+-- Abrir SOLO las funciones de esta app. El proyecto orbe-clientes es compartido con Orbe Tiendas (tn_*)
+-- y tiene funciones viejas de TechPoint (tp_*): NUNCA usar "grant execute on all functions in schema public".
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as f
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname not like 'tn\_%' and p.proname not like 'tp\_%'
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('grant execute on function %s to authenticated', r.f);
+  end loop;
+end $$;
 revoke execute on function public._op(text, uuid), public._admin(text, uuid), public._nueva_sesion(text, uuid), public._log(text, text, text, text),
   public._caja_abierta(text), public._persona_ok(uuid, uuid), public._fijo_generar(public.turnos_fijos, date, date, text),
   public._lav(text), public._lav_cfg(text) from authenticated;

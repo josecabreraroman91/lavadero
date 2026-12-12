@@ -506,3 +506,18 @@ end $$;
 revoke execute on function public._op(text, uuid), public._admin(text, uuid), public._nueva_sesion(text, uuid), public._log(text, text, text, text),
   public._caja_abierta(text), public._persona_ok(uuid, uuid), public._fijo_generar(public.turnos_fijos, date, date, text),
   public._lav(text), public._lav_cfg(text) from authenticated;
+-- Las internas (empiezan con «_») NUNCA quedan abiertas: solo las usan otras funciones por dentro.
+-- El bucle de arriba abre TODO lo que no es tn_/tp_, incluidas las internas de la OTRA app (Pádel y Lavadero comparten
+-- la base): así quedó abierta _lav_cfg y cualquiera con sesión leía la config del Lavadero (ataque simulado, 12/12/2026).
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as f
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like '\_%'
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', r.f);
+  end loop;
+end $$;
